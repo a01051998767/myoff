@@ -120,6 +120,8 @@ nav.tabs button[aria-current=true]{color:var(--accent)}
 .row:last-child{border-bottom:0}
 .row .grow{flex:1;min-width:0}
 .row.col{flex-direction:column;align-items:stretch;gap:6px}
+.aft{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:14px}
+.aft input[type=text]{width:72px;flex:none}.aft input[type=number]{width:56px;flex:none}
 .row label.l{font-size:13px;color:var(--muted)}
 .muted{color:var(--muted);font-size:13px}
 .num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
@@ -223,8 +225,8 @@ function defaults() {
   return {
     clientId: DEFAULT_CLIENT_ID,
     people: [
-      { name: "엄지", color: "#f08a24", src: "" },     // src: "" auto | "cal:<id>" | "kw:<text>"
-      { name: "도연", color: "#7c5cff", src: "" }
+      { name: "엄지", color: "#f08a24", src: "", after: "야간", afterH: 4 },   // src: "" auto | "cal:<id>" | "kw:<text>"
+      { name: "도연", color: "#7c5cff", src: "", after: "당직", afterH: 1 }    // after: events with this word in the title block afterH hours after they end
     ],
     minH: 4, qs: 0, qe: 9,
     allDay: "busy",                                     // all-day events: busy | ignore
@@ -237,6 +239,7 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JS
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let S = Object.assign(defaults(), lsGet(CFG, {}));
 if (!S.clientId) S.clientId = DEFAULT_CLIENT_ID;
+S.people.forEach((p, i) => { const d = defaults().people[i]; if (d && p.after === undefined) { p.after = d.after; p.afterH = d.afterH; } });
 const save = () => lsSet(CFG, S);
 let tok = lsGet(TOK, null);                              // {token, exp}
 const tokOk = () => tok && tok.exp > Date.now() + 60e3;
@@ -458,9 +461,18 @@ function dayCalc(k) {
   if (k < D.range[0] || k > D.range[1]) return null;
   if (dayCache.has(k)) return dayCache.get(k);
   const ds = midnight(k), de = midnight(fromNum(dnum(k) + 1)), re = restRe(), base = allowed();
-  const per = D.people.map(evs => {
+  const per = D.people.map((evs, pi) => {
     const busy = [], list = [], rest = [];
+    const pp = S.people[pi] || {}, aw = (pp.after || "").trim(), aH = +pp.afterH || 0;
     for (const ev of evs) {
+      if (aw && aH > 0 && !ev.free && ev.t.includes(aw) && !(re && re.test(ev.t))) {   // rest/travel time after e.g. a night shift
+        const be = ev.e + aH * 36e5;
+        if (be > ds && ev.e < de) {
+          const a = Math.round((Math.max(ev.e, ds) - ds) / 6e4), b = Math.round((Math.min(be, de) - ds) / 6e4);
+          list.push({ t: `${aw} 끝난 후`, a, b, cs: ev.e < ds, ce: be > de, buf: aH });
+          busy.push([a, b]);
+        }
+      }
       if (ev.e <= ds || ev.s >= de) continue;
       if (ev.all) {
         if (re && re.test(ev.t)) { rest.push(ev.t); list.push({ t: ev.t, all: true, rest: true }); continue; }
@@ -473,6 +485,7 @@ function dayCalc(k) {
       if (!ev.free) busy.push([a, b]);
     }
     const u = union(busy);
+    list.sort((x, y) => (x.all ? -1 : x.a) - (y.all ? -1 : y.a));
     return { busy: u, list, rest, free: minus(base, u) };
   });
   const all = union(per.flatMap(p => p.busy));
@@ -599,6 +612,8 @@ function setView() {
       <div style="display:flex;gap:8px;align-items:center"><input type="color" data-p="${i}" data-pf="color" value="${esc(p.color)}" aria-label="${esc(p.name)} 색">
         <input type="text" data-p="${i}" data-pf="name" value="${esc(p.name)}" aria-label="이름"></div>
       <select data-p="${i}" data-pf="src" aria-label="${esc(p.name)} 일정 위치">${srcOpts(p)}</select>
+      <div class="aft"><span class="muted">제목에</span><input type="text" data-p="${i}" data-pf="after" value="${esc(p.after || "")}" placeholder="예: 야간" aria-label="${esc(p.name)} 끝난 후 쉬는 일정 키워드">
+        <span class="muted">있는 일정 끝나고</span><input type="number" min="0" max="24" step="0.5" data-p="${i}" data-pf="afterH" value="${+p.afterH || 0}" aria-label="몇 시간"><span class="muted">시간 못 씀</span></div>
     </div>`).join("")}
     <p class="muted" style="margin:4px 0 10px">${calList ? "엄지·도연이 따로 캘린더라면 그 캘린더를, 한 캘린더에 섞여 있다면 '제목에 이름 포함'을 고르세요." : "로그인하면 내 캘린더 목록이 여기 나와요."}</p>
   </div></div>
@@ -658,7 +673,7 @@ function renderSheet() {
     ${c.slots.length ? `<div class="btns">${c.slots.map(s => `<span class="slot" style="font-size:14px;padding:3px 10px">${slotLong(s)} · ${hrs(s[1] - s[0])}</span>`).join("")}</div>`
       : `<p class="muted" style="margin:0">없어요${c.free.length ? ` (짧은 빈 시간: ${c.free.map(slotLong).join(", ")})` : ""}</p>`}
     ${S.people.map((pp, i) => { const q = c.per[i]; return `<h3><i class="pdot" style="background:${esc(pp.color)}"></i>${esc(pp.name)} 일정</h3>
-      ${q.list.length ? `<div>${q.list.map(e => `<div class="ev"><span class="t">${e.all ? "종일" : `${e.cs ? "←" : ""}${hhmm(e.a)}–${hhmm(e.b)}${e.ce ? "→" : ""}`}</span><span class="nm">${esc(e.t)}</span>${e.rest ? `<span class="tag g">쉬는 날</span>` : e.free ? `<span class="tag">비어있음 처리</span>` : ""}</div>`).join("")}</div>`
+      ${q.list.length ? `<div>${q.list.map(e => `<div class="ev"><span class="t">${e.all ? "종일" : `${e.cs ? "←" : ""}${hhmm(e.a)}–${hhmm(e.b)}${e.ce ? "→" : ""}`}</span><span class="nm">${esc(e.t)}</span>${e.rest ? `<span class="tag g">쉬는 날</span>` : e.buf ? `<span class="tag">${hrs(e.buf * 60)} 못 씀</span>` : e.free ? `<span class="tag">비어있음 처리</span>` : ""}</div>`).join("")}</div>`
         : `<p class="muted" style="margin:0">일정 없음</p>`}`; }).join("")}`;
   }
   $("#sheet").innerHTML = `<div class="grab"></div>
@@ -719,6 +734,8 @@ $("#main").addEventListener("change", e => {
   if (t.dataset.p) {
     const p = S.people[+t.dataset.p], f = t.dataset.pf;
     if (f === "name") { const old = p.name; p.name = t.value.trim() || old; if (p.src === "kw:" + old) p.src = "kw:" + p.name; }
+    else if (f === "afterH") p.afterH = Math.max(0, Math.min(24, parseFloat(t.value) || 0));
+    else if (f === "after") p.after = t.value.trim();
     else p[f] = t.value;
     save(); D = f === "src" && !S.demo ? null : D; render(); if (f === "src") load(false);
   }
@@ -756,6 +773,7 @@ function demoData(tMin, tMax) {
     if (sh === 1) P[0].push({ t: "야간근무", s: at(k, 20), e: at(fromNum(n + 1), 8), all: false });
     if (sh === 3 && r < 3) P[0].push({ t: "휴무", s: midnight(k), e: midnight(fromNum(n + 1)), all: true });
     if (w >= 1 && w <= 5 && !holiday(k)) P[1].push({ t: "회사", s: at(k, 9), e: at(k, 18), all: false });   // 도연: 평일 9-18
+    if (r === 2 && w >= 1 && w <= 4) P[1].push({ t: "당직", s: at(k, 18), e: at(fromNum(n + 1), 8), all: false });
     if (r === 5) P[1].push({ t: "약속", s: at(k, 19), e: at(k, 22), all: false });
     if (r === 9 && (w === 0 || w === 6)) P[1].push({ t: "운동", s: at(k, 10), e: at(k, 12), all: false });
   }
