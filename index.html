@@ -99,6 +99,9 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .slot.work{background:var(--work);color:#fff}
 .stag{font-size:10px;font-weight:700;line-height:13px;padding:0 4px;border:1px solid var(--pc);border-radius:5px;color:var(--pc);background:var(--surface);white-space:nowrap}
 .stag.n{background:var(--pc);color:#fff}
+.duty .cmid{justify-content:center}
+.duty .stag{font-size:15px;line-height:24px;padding:0 8px;border-width:1.5px;border-radius:8px}
+.legend .stag{font-size:11px}
 #todayBtn{white-space:nowrap;flex:none}
 .shot{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
 .shot img{max-width:100%;max-height:calc(100% - 110px);border-radius:12px;background:#fff;-webkit-touch-callout:default}
@@ -197,7 +200,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--
   <main id="main"></main>
   <nav class="tabs gut" id="tabs">
     <button data-v="cal" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>달력</button>
-    <button data-v="mon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 15.5h8M13.5 13l2.5 2.5-2.5 2.5"/></svg>월~일</button>
+    <button data-v="mon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 15.5h8M13.5 13l2.5 2.5-2.5 2.5"/></svg>근무표</button>
     <button data-v="shift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.5"/><path d="M4 20v-4.5h4.5"/></svg>교대</button>
     <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>설정</button>
   </nav>
@@ -308,7 +311,7 @@ let cur = (() => { const t = new Date(); return { y: t.getFullYear(), m: t.getMo
 let D = null;                    // loaded data for current grid: {range:[k0,k1], people:[[ev..],..], at, srcLabel:[..]}
 let loading = false, lastErr = "", calList = null;
 
-function monthDays(y, m, ws = 0) {        // ws: weekday the week starts on (0 = Sun, 1 = Mon)
+function monthDays(y, m, ws = 0) {        // ws: weekday the week starts on (0 = Sun)
   const first = key(y, m, 1), off = (dow(first) - ws + 7) % 7, start = dnum(first) - off;
   const last = new Date(y, m + 1, 0).getDate();
   const cells = Math.ceil((off + last) / 7) * 7;
@@ -520,7 +523,7 @@ function renderHeader() {
   if (view === "mon") loadH2C().catch(() => {});
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === view));
   const st = $("#status");
-  const legend = S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("") +
+  const legend = view === "mon" ? `<span class="lg"><i style="background:${esc(S.people[0].color)}"></i>${esc(S.people[0].name)} 근무표</span>` : S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("") +
     `<span class="lg"><i style="background:var(--free)"></i>같이 ${S.minH}h+</span>`;
   let msg = "";
   if (lastErr) msg = `<span class="err">${esc(lastErr)}</span>`;
@@ -532,7 +535,7 @@ function render() {
   dayCache.clear();
   renderHeader();
   const main = $("#main");
-  main.innerHTML = `<div class="view gut${view !== "set" ? " fit" : ""}">${view === "cal" ? calView() : view === "mon" ? calView(1, true) : view === "shift" ? shiftView() : setView()}</div>`;
+  main.innerHTML = `<div class="view gut${view !== "set" ? " fit" : ""}">${view === "cal" ? calView() : view === "mon" ? dutyView() : view === "shift" ? shiftView() : setView()}</div>`;
   if (sel) renderSheet();
 }
 function setupCard() {
@@ -553,7 +556,7 @@ function shiftTag(c) {                     // 엄지's 주간/야간 event start
   const w = WORK_WORDS.find(w => e.t.includes(w));
   return `<span class="stag ${w === "야간" ? "n" : ""}" style="--pc:${esc(S.people[0].color)}">${w}</span>`;
 }
-function cellHTML(k, inMonth, wd, tags) {
+function cellHTML(k, inMonth, wd) {
   const p = parse(k), w = dow(k), h = holiday(k), tk = todayKey(), c = dayCalc(k);
   const cls = ["cell"]; if (!inMonth) cls.push("other"); if (k === tk) cls.push("today");
   if (c && c.full) cls.push("full");
@@ -571,14 +574,31 @@ function cellHTML(k, inMonth, wd, tags) {
   }).join("") : "";
   return `<button class="${cls.join(" ")}" data-k="${k}">
     <span class="ctop"><span class="dn ${numCls}">${p.d}</span>${wd ? `<span class="wdl ${numCls}">${WD[w]}</span>` : ""}<span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
-    <span class="cmid">${tags ? shiftTag(c) : ""}${mid}</span>
+    <span class="cmid">${mid}</span>
     <span class="cbot">${dots}</span>
   </button>`;
 }
-function calView(ws = 0, tags = false) {
+/* 근무표 tab: only 엄지's 주간/야간, for saving the month as an image */
+function dutyCell(k, inMonth) {
+  const p = parse(k), w = dow(k), h = holiday(k), c = dayCalc(k);
+  const cls = ["cell", "duty"]; if (!inMonth) cls.push("other"); if (k === todayKey()) cls.push("today");
+  const numCls = (h && h.red) || w === 0 ? "red" : w === 6 ? "blue" : "";
+  return `<button class="${cls.join(" ")}" data-k="${k}">
+    <span class="ctop"><span class="dn ${numCls}">${p.d}</span><span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
+    <span class="cmid">${shiftTag(c)}</span>
+  </button>`;
+}
+function dutyView() {
+  const days = monthDays(cur.y, cur.m), col = esc(S.people[0].color);
+  return `<div class="wk">${WD.map((_, i) => `<span class="s${i}">${WD[i]}</span>`).join("")}</div>
+  <div class="grid" id="grid">${days.map(k => dutyCell(k, parse(k).m === cur.m)).join("")}</div>
+  ${setupCard()}
+  ${D ? `<div class="legend"><span><span class="stag" style="--pc:${col}">주간</span>주간 근무</span><span><span class="stag n" style="--pc:${col}">야간</span>야간 근무</span></div>` : ""}`;
+}
+function calView(ws = 0) {
   const days = monthDays(cur.y, cur.m, ws);
   return `<div class="wk">${WD.map((_, i) => (i + ws) % 7).map(i => `<span class="s${i}">${WD[i]}</span>`).join("")}</div>
-  <div class="grid" id="grid">${days.map(k => cellHTML(k, parse(k).m === cur.m, false, tags)).join("")}</div>
+  <div class="grid" id="grid">${days.map(k => cellHTML(k, parse(k).m === cur.m)).join("")}</div>
   ${setupCard()}
   ${D ? legendCard() : ""}`;
 }
@@ -591,7 +611,7 @@ function shiftDays(y, m) {
   return Array.from({ length: end - start + 1 }, (_, i) => fromNum(start + i));
 }
 function viewRange() {
-  const all = [...monthDays(cur.y, cur.m), ...monthDays(cur.y, cur.m, 1), ...shiftDays(cur.y, cur.m)].sort();
+  const all = [...monthDays(cur.y, cur.m), ...shiftDays(cur.y, cur.m)].sort();
   return [all[0], all[all.length - 1]];
 }
 function shiftView() {
@@ -805,7 +825,7 @@ async function captureMonth() {
     g.font = `700 52px "Space Grotesk", system-ui, sans-serif`; g.textBaseline = "middle";
     g.fillText(`${cur.y}.${pad2(cur.m + 1)}`, pad, head / 2 + 6);
     g.font = `500 26px system-ui, sans-serif`; g.textAlign = "right"; g.fillStyle = "#6b7280";
-    g.fillText(S.people.map(p => p.name).join(" · ") + " 쉬는 시간", out.width - pad, head / 2 + 8);
+    g.fillText(S.people[0].name + " 근무표", out.width - pad, head / 2 + 8);
     g.drawImage(shot, pad, head);
     shotBlob = await new Promise(r => out.toBlob(r, "image/png"));
     $("#shotImg").src = URL.createObjectURL(shotBlob);
