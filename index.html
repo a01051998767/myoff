@@ -97,6 +97,13 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .slot{font:600 10px/1.5 var(--f-num);font-variant-numeric:tabular-nums;padding:0 4px;border-radius:5px;background:var(--free-soft);color:var(--free);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .full .slot{background:var(--free);color:#fff}
 .slot.work{background:var(--work);color:#fff}
+.stag{font-size:10px;font-weight:700;line-height:13px;padding:0 4px;border:1px solid var(--pc);border-radius:5px;color:var(--pc);background:var(--surface);white-space:nowrap}
+.stag.n{background:var(--pc);color:#fff}
+#todayBtn{white-space:nowrap;flex:none}
+.shot{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
+.shot img{max-width:100%;max-height:calc(100% - 110px);border-radius:12px;background:#fff;-webkit-touch-callout:default}
+.shot p{color:#fff;margin:0;font-size:13px;opacity:.85}
+.shot .btns{display:flex;gap:8px}
 .cell .slot.work{white-space:normal;text-align:center;line-height:1.25;padding:1px 3px;word-break:keep-all}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:var(--muted)}
 .legend>span{display:inline-flex;align-items:center;gap:5px}
@@ -182,6 +189,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--
     <button class="ym" id="ym" aria-label="오늘로 이동">2026.11</button>
     <button class="ibtn" id="next" aria-label="다음 달"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
     <span class="sp"></span>
+    <button class="ibtn" id="shotBtn" aria-label="이번 달 이미지로 저장" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5"/><path d="M4.5 16v2.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V16"/></svg></button>
     <button class="ibtn" id="refresh" aria-label="일정 새로고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
     <button class="pill" id="todayBtn">오늘</button>
   </header>
@@ -189,12 +197,14 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--
   <main id="main"></main>
   <nav class="tabs gut" id="tabs">
     <button data-v="cal" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>달력</button>
-    <button data-v="wed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 15.5h8M13.5 13l2.5 2.5-2.5 2.5"/></svg>수~화</button>
+    <button data-v="mon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 15.5h8M13.5 13l2.5 2.5-2.5 2.5"/></svg>월~일</button>
     <button data-v="shift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.5"/><path d="M4 20v-4.5h4.5"/></svg>교대</button>
     <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>설정</button>
   </nav>
 </div>
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="shot" id="shot" hidden><img id="shotImg" alt="이번 달 일정 이미지"><p>이미지를 길게 눌러도 저장할 수 있어요</p>
+  <div class="btns"><button class="btn" id="shotSave">사진에 저장</button><button class="btn ghost" id="shotClose">닫기</button></div></div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -298,7 +308,7 @@ let cur = (() => { const t = new Date(); return { y: t.getFullYear(), m: t.getMo
 let D = null;                    // loaded data for current grid: {range:[k0,k1], people:[[ev..],..], at, srcLabel:[..]}
 let loading = false, lastErr = "", calList = null;
 
-function monthDays(y, m, ws = 0) {        // ws: weekday the week starts on (0 = Sun, 3 = Wed)
+function monthDays(y, m, ws = 0) {        // ws: weekday the week starts on (0 = Sun, 1 = Mon)
   const first = key(y, m, 1), off = (dow(first) - ws + 7) % 7, start = dnum(first) - off;
   const last = new Date(y, m + 1, 0).getDate();
   const cells = Math.ceil((off + last) / 7) * 7;
@@ -506,6 +516,8 @@ function renderHeader() {
   const hide = view === "set";
   ["#prev", "#next", "#ym", "#todayBtn"].forEach(s => $(s).style.visibility = hide ? "hidden" : "");
   $("#refresh").classList.toggle("spin", loading);
+  $("#shotBtn").hidden = view !== "mon";
+  if (view === "mon") loadH2C().catch(() => {});
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === view));
   const st = $("#status");
   const legend = S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("") +
@@ -520,7 +532,7 @@ function render() {
   dayCache.clear();
   renderHeader();
   const main = $("#main");
-  main.innerHTML = `<div class="view gut${view !== "set" ? " fit" : ""}">${view === "cal" ? calView() : view === "wed" ? calView(3) : view === "shift" ? shiftView() : setView()}</div>`;
+  main.innerHTML = `<div class="view gut${view !== "set" ? " fit" : ""}">${view === "cal" ? calView() : view === "mon" ? calView(1, true) : view === "shift" ? shiftView() : setView()}</div>`;
   if (sel) renderSheet();
 }
 function setupCard() {
@@ -533,7 +545,15 @@ function setupCard() {
     <div class="btns"><button class="btn" data-act="connect">구글로 로그인</button></div></div>`;
   return "";
 }
-function cellHTML(k, inMonth, wd) {
+const WORK_WORDS = ["주간", "야간"];
+function shiftTag(c) {                     // 엄지's 주간/야간 event starting this day → short chip
+  const q = c && c.per[0]; if (!q) return "";
+  const e = q.list.find(e => !e.buf && !e.cs && WORK_WORDS.some(w => e.t.includes(w)));
+  if (!e) return "";
+  const w = WORK_WORDS.find(w => e.t.includes(w));
+  return `<span class="stag ${w === "야간" ? "n" : ""}" style="--pc:${esc(S.people[0].color)}">${w}</span>`;
+}
+function cellHTML(k, inMonth, wd, tags) {
   const p = parse(k), w = dow(k), h = holiday(k), tk = todayKey(), c = dayCalc(k);
   const cls = ["cell"]; if (!inMonth) cls.push("other"); if (k === tk) cls.push("today");
   if (c && c.full) cls.push("full");
@@ -551,14 +571,14 @@ function cellHTML(k, inMonth, wd) {
   }).join("") : "";
   return `<button class="${cls.join(" ")}" data-k="${k}">
     <span class="ctop"><span class="dn ${numCls}">${p.d}</span>${wd ? `<span class="wdl ${numCls}">${WD[w]}</span>` : ""}<span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
-    <span class="cmid">${mid}</span>
+    <span class="cmid">${tags ? shiftTag(c) : ""}${mid}</span>
     <span class="cbot">${dots}</span>
   </button>`;
 }
-function calView(ws = 0) {
+function calView(ws = 0, tags = false) {
   const days = monthDays(cur.y, cur.m, ws);
   return `<div class="wk">${WD.map((_, i) => (i + ws) % 7).map(i => `<span class="s${i}">${WD[i]}</span>`).join("")}</div>
-  <div class="grid" id="grid">${days.map(k => cellHTML(k, parse(k).m === cur.m)).join("")}</div>
+  <div class="grid" id="grid">${days.map(k => cellHTML(k, parse(k).m === cur.m, false, tags)).join("")}</div>
   ${setupCard()}
   ${D ? legendCard() : ""}`;
 }
@@ -571,7 +591,7 @@ function shiftDays(y, m) {
   return Array.from({ length: end - start + 1 }, (_, i) => fromNum(start + i));
 }
 function viewRange() {
-  const all = [...monthDays(cur.y, cur.m), ...monthDays(cur.y, cur.m, 3), ...shiftDays(cur.y, cur.m)].sort();
+  const all = [...monthDays(cur.y, cur.m), ...monthDays(cur.y, cur.m, 1), ...shiftDays(cur.y, cur.m)].sort();
   return [all[0], all[all.length - 1]];
 }
 function shiftView() {
@@ -758,6 +778,52 @@ $("#main").addEventListener("touchend", e => {
 }, { passive: true });
 // refetch when the app comes back to the foreground (so it always shows the current schedule)
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D && Date.now() - D.at > 5 * 60e3) load(false); });
+
+/* ---------- month capture (월~일 tab) ---------- */
+let h2c = null, shotBlob = null;
+function loadH2C() {
+  if (window.html2canvas) return Promise.resolve();
+  return h2c || (h2c = new Promise((ok, no) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+    sc.onload = ok; sc.onerror = () => { h2c = null; no(new Error("캡처 도구를 못 불러왔어요 (인터넷 연결 확인)")); };
+    document.head.appendChild(sc);
+  }));
+}
+async function captureMonth() {
+  const btn = $("#shotBtn"); btn.classList.add("spin");
+  try {
+    await loadH2C();
+    const el = $("#main .view"), bg = getComputedStyle(document.body).backgroundColor || "#fff";
+    const shot = await html2canvas(el, { backgroundColor: bg, scale: 2, useCORS: true, logging: false,
+      onclone: d => d.querySelectorAll(".today").forEach(x => x.classList.remove("today")) });
+    const pad = 32, head = 96, out = document.createElement("canvas");
+    out.width = shot.width + pad * 2; out.height = shot.height + head + pad;
+    const g = out.getContext("2d");
+    g.fillStyle = bg; g.fillRect(0, 0, out.width, out.height);
+    g.fillStyle = getComputedStyle(document.body).color || "#111";
+    g.font = `700 52px "Space Grotesk", system-ui, sans-serif`; g.textBaseline = "middle";
+    g.fillText(`${cur.y}.${pad2(cur.m + 1)}`, pad, head / 2 + 6);
+    g.font = `500 26px system-ui, sans-serif`; g.textAlign = "right"; g.fillStyle = "#6b7280";
+    g.fillText(S.people.map(p => p.name).join(" · ") + " 쉬는 시간", out.width - pad, head / 2 + 8);
+    g.drawImage(shot, pad, head);
+    shotBlob = await new Promise(r => out.toBlob(r, "image/png"));
+    $("#shotImg").src = URL.createObjectURL(shotBlob);
+    $("#shot").hidden = false;
+  } catch (e) { toast(e.message || "캡처에 실패했어요"); }
+  btn.classList.remove("spin");
+}
+const pad2 = n => String(n).padStart(2, "0");
+$("#shotBtn").onclick = captureMonth;
+$("#shotClose").onclick = () => { $("#shot").hidden = true; URL.revokeObjectURL($("#shotImg").src); };
+$("#shotSave").onclick = async () => {
+  if (!shotBlob) return;
+  const name = `myoff-${cur.y}-${pad2(cur.m + 1)}.png`, file = new File([shotBlob], name, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = $("#shotImg").src; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+};
 
 let toastT;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
