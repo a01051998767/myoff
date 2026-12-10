@@ -88,6 +88,7 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
   background:linear-gradient(to right,var(--line) 1px,transparent 1px) 8px 0/calc((100% - 16px)/4) 100% repeat-x,
              linear-gradient(to left,var(--line) 1px,transparent 1px) right 8px top 0/1px 100% no-repeat}
 .lane{position:relative;flex:1;max-height:18px;min-height:11px;border-radius:4px;background:rgba(127,135,150,.09)}
+.lane i.zz{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--lc) 28%,transparent) 0 4px,color-mix(in srgb,var(--lc) 14%,transparent) 4px 8px);color:var(--lc);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lc) 55%,transparent);font-weight:700}
 .lane i{position:absolute;top:0;bottom:0;border-radius:4px;color:#fff;font:600 10px/1 var(--f-num);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
 .view.fit{height:100%;display:flex;flex-direction:column;padding-bottom:12px}
 .view.fit .legend{margin-top:6px}
@@ -614,17 +615,18 @@ function dutyView() {
 /* ---------- 주간 tab: one week, rows 일~토, 0–24h, 엄지 / 도연 / 둘 다 근무 ---------- */
 const WORK_RULES = [                       // fixed work hours by event title (minutes from the event's start date)
   [/주간/, () => [[450, 1200]]],                                  // 엄지 주간 07:30–20:00
-  [/야간/, () => [[990, 1440 + 630]]],                            // 엄지 야간 16:30–다음날 10:30
+  [/야간/, () => [[990, 1440 + 630]], () => [[1440 + 630, 1440 + 810]]],   // 엄지 야간 16:30–다음날 10:30, 잠 10:30–13:30
 ];
 const DUTY_RULE = [/당직/, w => w === 6 ? [[720, 2880 + 570]] : w === 0 ? [[-720, 1440 + 570]] : [[1050, 1440 + 570]]];
 //                 도연 당직: 평일 17:30–다음날 09:30, 토·일은 토 12:00–월 09:30
-function workAbs(pi) {                     // absolute [ms, ms] work intervals for person pi
+function workAbs(pi, sleep) {              // absolute [ms, ms] work (or, with sleep, 잠) intervals for person pi
   if (!D || !D.people[pi]) return [];
   const rules = pi === 0 ? WORK_RULES : [DUTY_RULE], out = [];
   for (const ev of D.people[pi]) {
     const r = rules.find(([re]) => re.test(ev.t)); if (!r) continue;
+    const f = sleep ? r[2] : r[1]; if (!f) continue;
     const k = keyOf(ev.s), m0 = midnight(k);
-    r[1](dow(k)).forEach(([a, b]) => out.push([m0 + a * 6e4, m0 + b * 6e4]));
+    f(dow(k)).forEach(([a, b]) => out.push([m0 + a * 6e4, m0 + b * 6e4]));
   }
   return out;
 }
@@ -633,8 +635,8 @@ function dayPart(abs, k) {                 // clip absolute intervals to day k �
   return union(abs.filter(([a, b]) => b > ds && a < de).map(([a, b]) => [Math.round((Math.max(a, ds) - ds) / 6e4), Math.round((Math.min(b, de) - ds) / 6e4)]));
 }
 const inter = (A, B) => { const o = []; for (const [a, b] of A) for (const [c, d] of B) { const x = Math.max(a, c), y = Math.min(b, d); if (y > x) o.push([x, y]); } return union(o); };
-function lane(rs, color) {
-  return `<span class="lane">${rs.map(([a, b]) => {
+function lane(rs, color, zz = []) {
+  return `<span class="lane" style="--lc:${color}">${zz.map(([a, b]) => `<i class="zz" style="left:${a / 14.4}%;width:${(b - a) / 14.4}%">잠</i>`).join("")}${rs.map(([a, b]) => {
     const t = a === 0 && b === 1440 ? "종일" : `${a ? shortT(a) : ""}–${b < 1440 ? shortT(b) : ""}`;
     return `<i style="left:${a / 14.4}%;width:${(b - a) / 14.4}%;background:${color}">${b - a >= 200 ? t : ""}</i>`;
   }).join("")}</span>`;
@@ -642,7 +644,7 @@ function lane(rs, color) {
 function weekView() {
   const n0 = dnum(key(cur.y, cur.m, 1)), last = new Date(cur.y, cur.m + 1, 0).getDate();
   const days = Array.from({ length: last }, (_, i) => fromNum(n0 + i)), tk = todayKey();
-  const A = workAbs(0), B = workAbs(1);
+  const A = workAbs(0), B = workAbs(1), Z = workAbs(0, true);
   const ticks = [0, 6, 12, 18, 24].map(t => `<span style="left:${t / 24 * 100}%">${t}</span>`).join("");
   return `<div class="wax"><span></span><span class="axis">${ticks}</span></div>
   <div class="wrows">${days.map(k => {
@@ -650,7 +652,7 @@ function weekView() {
     const u = dayPart(A, k), d = dayPart(B, k);
     return `<button class="wrow ${k === tk ? "today" : ""} ${w === 0 && p.d > 1 ? "sun" : ""}" data-k="${k}">
       <span class="wdn ${red ? "red" : w === 6 ? "blue" : ""}"><b>${WD[w]}</b><span>${p.m + 1}/${p.d}</span>${h ? `<small>${esc(h.name)}</small>` : ""}</span>
-      <span class="lanes">${D ? lane(u, esc(S.people[0].color)) + lane(d, esc(S.people[1].color)) + lane(inter(u, d), "var(--work)") : ""}</span>
+      <span class="lanes">${D ? lane(u, esc(S.people[0].color), minus(dayPart(Z, k), u)) + lane(d, esc(S.people[1].color)) + lane(inter(u, d), "var(--work)") : ""}</span>
     </button>`;
   }).join("")}</div>
   ${setupCard()}`;
