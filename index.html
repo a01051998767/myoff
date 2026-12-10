@@ -116,7 +116,7 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .slot.work{background:var(--work);color:#fff}
 .stag{font-size:10px;font-weight:700;line-height:13px;padding:0 4px;border:1px solid var(--pc);border-radius:5px;color:var(--pc);background:var(--surface);white-space:nowrap}
 .stag.n{background:var(--pc);color:#fff}
-.duty .cmid{justify-content:center}
+.duty .cmid{justify-content:center;gap:4px}
 .duty .stag{font-size:15px;line-height:24px;padding:0 8px;border-width:1.5px;border-radius:8px}
 .legend .stag{font-size:11px}
 #todayBtn{white-space:nowrap;flex:none}
@@ -506,7 +506,7 @@ function renderHeader() {
   if (view === "mon") loadH2C().catch(() => {});
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === view));
   const st = $("#status");
-  const legend = view === "mon" ? `<span class="lg"><i style="background:${esc(S.people[0].color)}"></i>${esc(S.people[0].name)} 근무표</span>`
+  const legend = view === "mon" ? S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("") + `<span class="lg">근무표</span>`
     : S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}${view === "cal" ? " 근무" : ""}</span>`).join("") + `<span class="lg"><i style="background:var(--work)"></i>같이 일함</span>`;
   let msg = "";
   if (lastErr) msg = `<span class="err">${esc(lastErr)}</span>`;
@@ -538,6 +538,10 @@ function shiftTag(k) {                     // 엄지's 주간/야간 event start
   const w = WORK_WORDS.find(w => e.t.includes(w));
   return `<span class="stag ${w === "야간" ? "n" : ""}" style="--pc:${esc(S.people[0].color)}">${w}</span>`;
 }
+function dutyTag(k) {                     // 도연's 당직 event starting this day → chip (start day only)
+  const e = D && (D.people[1] || []).find(e => keyOf(e.s) === k && /당직/.test(e.t));
+  return e ? `<span class="stag n" style="--pc:${esc(S.people[1].color)}">당직</span>` : "";
+}
 function cellHTML(k, inMonth, wd) {        // 교대 tab cell: 같이 일함 times + who has events
   const p = parse(k), w = dow(k), h = holiday(k), tk = todayKey();
   const cls = ["cell"]; if (!inMonth) cls.push("other"); if (k === tk) cls.push("today");
@@ -557,7 +561,7 @@ function dutyCell(k, inMonth) {
   const numCls = (h && h.red) || w === 0 ? "red" : w === 6 ? "blue" : "";
   return `<button class="${cls.join(" ")}" data-k="${k}">
     <span class="ctop"><span class="dn ${numCls}">${p.d}</span><span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
-    <span class="cmid">${shiftTag(k)}</span>
+    <span class="cmid">${shiftTag(k)}${dutyTag(k)}</span>
   </button>`;
 }
 function dutyView() {
@@ -565,7 +569,7 @@ function dutyView() {
   return `<div class="wk">${WD.map((_, i) => `<span class="s${i}">${WD[i]}</span>`).join("")}</div>
   <div class="grid" id="grid">${days.map(k => dutyCell(k, parse(k).m === cur.m)).join("")}</div>
   ${setupCard()}
-  ${D ? `<div class="legend"><span><span class="stag" style="--pc:${col}">주간</span>주간 근무</span><span><span class="stag n" style="--pc:${col}">야간</span>야간 근무</span></div>` : ""}`;
+  ${D ? `<div class="legend"><span><span class="stag" style="--pc:${col}">주간</span>주간 근무</span><span><span class="stag n" style="--pc:${col}">야간</span>야간 근무</span><span><span class="stag n" style="--pc:${esc(S.people[1].color)}">당직</span>${esc(S.people[1].name)} 당직</span></div>` : ""}`;
 }
 /* ---------- 주간 tab: one week, rows 일~토, 0–24h, 엄지 / 도연 / 둘 다 근무 ---------- */
 const WORK_RULES = [                       // fixed work hours by event title (minutes from the event's start date)
@@ -802,7 +806,7 @@ async function captureMonth() {
     g.font = `700 52px "Space Grotesk", system-ui, sans-serif`; g.textBaseline = "middle";
     g.fillText(`${cur.y}.${pad2(cur.m + 1)}`, pad, head / 2 + 6);
     g.font = `500 26px system-ui, sans-serif`; g.textAlign = "right"; g.fillStyle = "#6b7280";
-    g.fillText(S.people[0].name + " 근무표", out.width - pad, head / 2 + 8);
+    g.fillText(S.people.map(p => p.name).join("·") + " 근무표", out.width - pad, head / 2 + 8);
     g.drawImage(shot, pad, head);
     shotBlob = await new Promise(r => out.toBlob(r, "image/png"));
     $("#shotImg").src = URL.createObjectURL(shotBlob);
