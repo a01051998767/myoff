@@ -95,6 +95,8 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .view.fit .grid{flex:1;grid-auto-rows:minmax(56px,1fr)}
 .view.fit .grid.g4{grid-auto-rows:minmax(44px,1fr)}
 .view.fit .cell{min-height:0;overflow:hidden}
+.grid.g4 .stag{font-size:12px;line-height:16px;padding:0 7px;border-radius:5px}
+.status .stag{font-size:11px}
 .grid.g4 .cmid{flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;gap:2px 3px}
 .wdl{font-size:11px;color:var(--muted);margin-left:3px}
 .wdl.red{color:var(--sun)} .wdl.blue{color:var(--sat)}
@@ -495,7 +497,6 @@ function dayEvents(k, pi) {                // calendar events touching day k
     .map(ev => ev.all ? { t: ev.t, all: true } : { t: ev.t, a: Math.round((Math.max(ev.s, ds) - ds) / 6e4), b: Math.round((Math.min(ev.e, de) - ds) / 6e4), cs: ev.s < ds, ce: ev.e > de })
     .sort((x, y) => (x.all ? -1 : x.a) - (y.all ? -1 : y.a));
 }
-const slotTxt = ([a, b]) => `${shortT(a)}–<wbr>${shortT(b)}`;
 
 /* ---------- render ---------- */
 function renderHeader() {
@@ -508,7 +509,7 @@ function renderHeader() {
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === view));
   const st = $("#status");
   const legend = view === "mon" ? S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("") + `<span class="lg">근무표</span>`
-    : S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}${view === "cal" ? " 근무" : ""}</span>`).join("") + `<span class="lg"><i style="background:var(--work)"></i>같이 일함</span>`;
+    : S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}${view === "cal" ? " 근무" : ""}</span>`).join("") + (view === "shift" ? `<span class="lg"><span class="stag n" style="--pc:${esc(S.people[1].color)}">당직</span>${esc(S.people[1].name)} 당직</span>` : `<span class="lg"><i style="background:var(--work)"></i>같이 일함</span>`);
   let msg = "";
   if (lastErr) msg = `<span class="err">${esc(lastErr)}</span>`;
   else if (loading) msg = "불러오는 중…";
@@ -543,11 +544,11 @@ function dutyTag(k) {                     // 도연's 당직 event starting this
   const e = D && (D.people[1] || []).find(e => keyOf(e.s) === k && /당직/.test(e.t));
   return e ? `<span class="stag n" style="--pc:${esc(S.people[1].color)}">당직</span>` : "";
 }
-function cellHTML(k, inMonth, wd) {        // 교대 tab cell: 같이 일함 times + who has events
+function cellHTML(k, inMonth, wd) {        // 교대 tab cell: 도연 당직 chip + who has events
   const p = parse(k), w = dow(k), h = holiday(k), tk = todayKey();
   const cls = ["cell"]; if (!inMonth) cls.push("other"); if (k === tk) cls.push("today");
   const numCls = (h && h.red) || w === 0 ? "red" : w === 6 ? "blue" : "";
-  const mid = D ? dayWork(k).both.map(s => `<span class="slot work">${slotTxt(s)}</span>`).join("") : "";
+  const mid = dutyTag(k);
   const dots = D ? S.people.map((pp, i) => `<i class="pdot ${dayEvents(k, i).length ? "" : "off"}" style="background:${esc(pp.color)}" title="${esc(pp.name)}"></i>`).join("") : "";
   return `<button class="${cls.join(" ")}" data-k="${k}">
     <span class="ctop"><span class="dn ${numCls}">${p.d}</span>${wd ? `<span class="wdl ${numCls}">${WD[w]}</span>` : ""}<span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
