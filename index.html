@@ -169,14 +169,16 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--
 
 /* timeline */
 .tl{margin-top:4px}
-.tlr{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:8px;margin-bottom:8px}
+.tlr .lane{display:block;height:24px;max-height:none}
+.tlr .lane i{font-size:11px}
+.tlr{display:grid;grid-template-columns:60px 1fr;align-items:center;gap:8px;margin-bottom:8px}
 .tlr .n{font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .track{position:relative;height:22px;border-radius:6px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
 .track i{position:absolute;top:0;bottom:0}
 .track .x{background:repeating-linear-gradient(135deg,var(--hatch) 0 4px,transparent 4px 8px)}
 .track .b{opacity:.85}
 .track .f{background:var(--free)}
-.ticks{position:relative;height:16px;margin-left:52px;font:500 10px var(--f-num);color:var(--muted)}
+.ticks{position:relative;height:16px;margin-left:68px;font:500 10px var(--f-num);color:var(--muted)}
 .ticks span{position:absolute;transform:translateX(-50%)}
 .ev{display:flex;gap:10px;padding-block:9px;border-bottom:1px solid var(--line);align-items:baseline}
 .ev:last-child{border-bottom:0}
@@ -194,6 +196,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--
 .shead{display:flex;align-items:center;gap:6px;padding-block:6px 10px}
 .shead .info{flex:1;display:flex;flex-direction:column;gap:4px;min-width:0}
 .sdate{font-size:21px;font-weight:700}
+.sdate .pill{white-space:nowrap;display:inline-block}
 .sbody{overflow:auto;padding-block:4px 20px;flex:1;min-height:0}
 .sbody h3{font-size:15px;margin:16px 0 6px;display:flex;align-items:center;gap:6px}
 .sheet .track{background:var(--bg)}
@@ -255,8 +258,8 @@ function defaults() {
   return {
     clientId: DEFAULT_CLIENT_ID,
     people: [
-      { name: "엄지", color: "#f08a24", src: "", after: "야간", afterH: 4 },   // src: "" auto | "cal:<id>" | "kw:<text>"
-      { name: "도연", color: "#7c5cff", src: "", after: "당직", afterH: 1 }    // after: events with this word in the title block afterH hours after they end
+      { name: "엄지", color: "#f08a24", src: "" },     // src: "" auto | "cal:<id>" | "kw:<text>"
+      { name: "도연", color: "#7c5cff", src: "" }
     ],
     minH: 4, qs: 0, qe: 9,
     allDay: "busy",                                     // all-day events: busy | ignore
@@ -269,7 +272,6 @@ const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JS
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let S = Object.assign(defaults(), lsGet(CFG, {}));
 if (!S.clientId) S.clientId = DEFAULT_CLIENT_ID;
-S.people.forEach((p, i) => { const d = defaults().people[i]; if (d && p.after === undefined) { p.after = d.after; p.afterH = d.afterH; } });
 const save = () => lsSet(CFG, S);
 let tok = lsGet(TOK, null);                              // {token, exp}
 const tokOk = () => tok && tok.exp > Date.now() + 60e3;
@@ -463,13 +465,7 @@ function cachedFor(k0, k1) {
   return l && l.range[0] === k0 && l.range[1] === k1 ? Object.assign(l, { stale: true }) : null;
 }
 
-/* ---------- free-time math (minutes within a local day) ---------- */
-function allowed() {                     // ranges of the day that count (quiet hours excluded)
-  const a = S.qs * 60, b = S.qe * 60;
-  if (a === b) return [[0, 1440]];
-  if (a < b) return [[0, a], [b, 1440]].filter(r => r[1] > r[0]);
-  return [[b, a]];
-}
+/* ---------- interval math + per-day work (minutes within a local day) ---------- */
 function union(rs) {
   const s = rs.filter(r => r[1] > r[0]).sort((x, y) => x[0] - y[0]), out = [];
   for (const r of s) { const l = out[out.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else out.push(r.slice()); }
@@ -484,51 +480,21 @@ function minus(base, busy) {
   }
   return out;
 }
-const restRe = () => { const w = S.restWords.split(",").map(s => s.trim()).filter(Boolean); return w.length ? new RegExp(w.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "i") : null; };
-const dayCache = new Map();
-function dayCalc(k) {
-  if (!D) return null;
-  if (k < D.range[0] || k > D.range[1]) return null;
-  if (dayCache.has(k)) return dayCache.get(k);
-  const ds = midnight(k), de = midnight(fromNum(dnum(k) + 1)), re = restRe(), base = allowed();
-  const per = D.people.map((evs, pi) => {
-    const busy = [], list = [], rest = [];
-    const pp = S.people[pi] || {}, aw = (pp.after || "").trim(), aH = +pp.afterH || 0;
-    for (const ev of evs) {
-      if (aw && aH > 0 && !ev.free && ev.t.includes(aw) && !(re && re.test(ev.t))) {   // rest/travel time after e.g. a night shift
-        const be = ev.e + aH * 36e5;
-        if (be > ds && ev.e < de) {
-          const a = Math.round((Math.max(ev.e, ds) - ds) / 6e4), b = Math.round((Math.min(be, de) - ds) / 6e4);
-          list.push({ t: `${aw} 끝난 후`, a, b, cs: ev.e < ds, ce: be > de, buf: aH });
-          busy.push([a, b]);
-        }
-      }
-      if (ev.e <= ds || ev.s >= de) continue;
-      if (ev.all) {
-        if (re && re.test(ev.t)) { rest.push(ev.t); list.push({ t: ev.t, all: true, rest: true }); continue; }
-        list.push({ t: ev.t, all: true, free: ev.free || S.allDay !== "busy" });
-        if (!ev.free && S.allDay === "busy") busy.push([0, 1440]);
-        continue;
-      }
-      const a = Math.round((Math.max(ev.s, ds) - ds) / 6e4), b = Math.round((Math.min(ev.e, de) - ds) / 6e4);
-      list.push({ t: ev.t, a, b, cs: ev.s < ds, ce: ev.e > de, free: ev.free });
-      if (!ev.free) busy.push([a, b]);
-    }
-    const u = union(busy);
-    list.sort((x, y) => (x.all ? -1 : x.a) - (y.all ? -1 : y.a));
-    return { busy: u, list, rest, free: minus(base, u) };
-  });
-  const all = union(per.flatMap(p => p.busy));
-  const free = minus(base, all);
-  const slots = free.filter(([a, b]) => b - a >= S.minH * 60);
-  const full = free.length === base.length && free.every((r, i) => r[0] === base[i][0] && r[1] === base[i][1]);
-  const work = !full && !slots.length && per.every(q => q.busy.length > 0);
-  const r = { per, free, slots, full, work, total: slots.reduce((s, [a, b]) => s + b - a, 0) };
-  dayCache.set(k, r);
-  return r;
+let workMemo = null;                       // cleared on every render
+const works = () => workMemo || (workMemo = { A: workAbs(0), B: workAbs(1), Z: workAbs(0, true) });
+function dayWork(k) {                      // u: 엄지 근무, d: 도연 근무, both: 같이 일함, z: 엄지 잠
+  const W = works(), u = dayPart(W.A, k), d = dayPart(W.B, k);
+  return { u, d, both: inter(u, d), z: minus(dayPart(W.Z, k), u) };
+}
+const isWork = (pi, t) => (pi === 0 ? WORK_RULES : [DUTY_RULE]).some(([re]) => re.test(t));
+function dayEvents(k, pi) {                // calendar events touching day k
+  if (!D || !D.people[pi]) return [];
+  const ds = midnight(k), de = midnight(fromNum(dnum(k) + 1));
+  return D.people[pi].filter(ev => ev.e > ds && ev.s < de)
+    .map(ev => ev.all ? { t: ev.t, all: true } : { t: ev.t, a: Math.round((Math.max(ev.s, ds) - ds) / 6e4), b: Math.round((Math.min(ev.e, de) - ds) / 6e4), cs: ev.s < ds, ce: ev.e > de })
+    .sort((x, y) => (x.all ? -1 : x.a) - (y.all ? -1 : y.a));
 }
 const slotTxt = ([a, b]) => `${shortT(a)}–<wbr>${shortT(b)}`;
-const slotLong = ([a, b]) => `${hhmm(a)}–${hhmm(b)}`;
 
 /* ---------- render ---------- */
 function renderHeader() {
@@ -540,8 +506,8 @@ function renderHeader() {
   if (view === "mon") loadH2C().catch(() => {});
   document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-current", b.dataset.v === view));
   const st = $("#status");
-  const legend = view === "cal" ? S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)} 근무</span>`).join("") + `<span class="lg"><i style="background:var(--work)"></i>둘 다 근무</span>` : view === "mon" ? `<span class="lg"><i style="background:${esc(S.people[0].color)}"></i>${esc(S.people[0].name)} 근무표</span>` : S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join("") +
-    `<span class="lg"><i style="background:var(--free)"></i>같이 ${S.minH}h+</span>`;
+  const legend = view === "mon" ? `<span class="lg"><i style="background:${esc(S.people[0].color)}"></i>${esc(S.people[0].name)} 근무표</span>`
+    : S.people.map(p => `<span class="lg"><i style="background:${esc(p.color)}"></i>${esc(p.name)}${view === "cal" ? " 근무" : ""}</span>`).join("") + `<span class="lg"><i style="background:var(--work)"></i>같이 일함</span>`;
   let msg = "";
   if (lastErr) msg = `<span class="err">${esc(lastErr)}</span>`;
   else if (loading) msg = "불러오는 중…";
@@ -549,7 +515,7 @@ function renderHeader() {
   st.innerHTML = view === "set" ? "" : legend + `<span class="sp" style="flex:1"></span><span>${msg}</span>`;
 }
 function render() {
-  dayCache.clear();
+  workMemo = null;
   renderHeader();
   const main = $("#main");
   main.innerHTML = `<div class="view gut${view !== "set" && view !== "cal" ? " fit" : ""}">${view === "cal" ? weekView() : view === "mon" ? dutyView() : view === "shift" ? shiftView() : setView()}</div>`;
@@ -558,7 +524,7 @@ function render() {
 function setupCard() {
   if (S.demo) return "";
   if (!S.clientId) return `<div class="empty"><h2>구글 캘린더 연결이 필요해요</h2>
-    <p class="muted" style="margin:0 0 12px">설정에서 구글 클라이언트 ID를 한 번만 넣으면, 열 때마다 엄지·도연 일정을 불러와 같이 쉬는 시간을 찾아드려요.</p>
+    <p class="muted" style="margin:0 0 12px">설정에서 구글 클라이언트 ID를 한 번만 넣으면, 열 때마다 엄지·도연 근무 일정을 불러와 보여드려요.</p>
     <div class="btns"><button class="btn" data-act="goSet">연결 방법 보기</button><button class="btn ghost" data-act="demoOn">예시로 먼저 보기</button></div></div>`;
   if (!D && !loading) return `<div class="empty"><h2>구글 캘린더 연결</h2>
     <p class="muted" style="margin:0 0 12px">로그인하면 이번 달 일정을 불러와요. (읽기 전용)</p>
@@ -566,29 +532,18 @@ function setupCard() {
   return "";
 }
 const WORK_WORDS = ["주간", "야간"];
-function shiftTag(c) {                     // 엄지's 주간/야간 event starting this day → short chip
-  const q = c && c.per[0]; if (!q) return "";
-  const e = q.list.find(e => !e.buf && !e.cs && WORK_WORDS.some(w => e.t.includes(w)));
+function shiftTag(k) {                     // 엄지's 주간/야간 event starting this day → short chip
+  const e = D && (D.people[0] || []).find(e => keyOf(e.s) === k && WORK_WORDS.some(w => e.t.includes(w)));
   if (!e) return "";
   const w = WORK_WORDS.find(w => e.t.includes(w));
   return `<span class="stag ${w === "야간" ? "n" : ""}" style="--pc:${esc(S.people[0].color)}">${w}</span>`;
 }
-function cellHTML(k, inMonth, wd) {
-  const p = parse(k), w = dow(k), h = holiday(k), tk = todayKey(), c = dayCalc(k);
+function cellHTML(k, inMonth, wd) {        // 교대 tab cell: 같이 일함 times + who has events
+  const p = parse(k), w = dow(k), h = holiday(k), tk = todayKey();
   const cls = ["cell"]; if (!inMonth) cls.push("other"); if (k === tk) cls.push("today");
-  if (c && c.full) cls.push("full");
-  if (c && c.work) cls.push("work");
   const numCls = (h && h.red) || w === 0 ? "red" : w === 6 ? "blue" : "";
-  let mid = "";
-  if (c) {
-    if (c.full) mid = `<span class="slot">같이 쉼</span>`;
-    else if (c.work) mid = `<span class="slot work">같이 일함</span>`;
-    else { mid = c.slots.slice(0, 2).map(s => `<span class="slot">${slotTxt(s)}</span>`).join(""); if (c.slots.length > 2) mid += `<span class="more">+${c.slots.length - 2}</span>`; }
-  }
-  const dots = c ? S.people.map((pp, i) => {
-    const q = c.per[i]; const has = q && (q.busy.length || q.list.length);
-    return `<i class="pdot ${has && !q.rest.length ? "" : "off"}" style="background:${esc(pp.color)}" title="${esc(pp.name)}"></i>`;
-  }).join("") : "";
+  const mid = D ? dayWork(k).both.map(s => `<span class="slot work">${slotTxt(s)}</span>`).join("") : "";
+  const dots = D ? S.people.map((pp, i) => `<i class="pdot ${dayEvents(k, i).length ? "" : "off"}" style="background:${esc(pp.color)}" title="${esc(pp.name)}"></i>`).join("") : "";
   return `<button class="${cls.join(" ")}" data-k="${k}">
     <span class="ctop"><span class="dn ${numCls}">${p.d}</span>${wd ? `<span class="wdl ${numCls}">${WD[w]}</span>` : ""}<span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
     <span class="cmid">${mid}</span>
@@ -597,12 +552,12 @@ function cellHTML(k, inMonth, wd) {
 }
 /* 근무표 tab: only 엄지's 주간/야간, for saving the month as an image */
 function dutyCell(k, inMonth) {
-  const p = parse(k), w = dow(k), h = holiday(k), c = dayCalc(k);
+  const p = parse(k), w = dow(k), h = holiday(k);
   const cls = ["cell", "duty"]; if (!inMonth) cls.push("other"); if (k === todayKey()) cls.push("today");
   const numCls = (h && h.red) || w === 0 ? "red" : w === 6 ? "blue" : "";
   return `<button class="${cls.join(" ")}" data-k="${k}">
     <span class="ctop"><span class="dn ${numCls}">${p.d}</span><span class="lab ${h && h.red ? "red" : ""}">${esc(h ? h.name : "")}</span></span>
-    <span class="cmid">${shiftTag(c)}</span>
+    <span class="cmid">${shiftTag(k)}</span>
   </button>`;
 }
 function dutyView() {
@@ -644,15 +599,14 @@ function lane(rs, color, zz = []) {
 function weekView() {
   const n0 = dnum(key(cur.y, cur.m, 1)), last = new Date(cur.y, cur.m + 1, 0).getDate();
   const days = Array.from({ length: last }, (_, i) => fromNum(n0 + i)), tk = todayKey();
-  const A = workAbs(0), B = workAbs(1), Z = workAbs(0, true);
   const ticks = [0, 6, 12, 18, 24].map(t => `<span style="left:${t / 24 * 100}%">${t}</span>`).join("");
   return `<div class="wax"><span></span><span class="axis">${ticks}</span></div>
   <div class="wrows">${days.map(k => {
     const p = parse(k), w = dow(k), h = holiday(k), red = (h && h.red) || w === 0;
-    const u = dayPart(A, k), d = dayPart(B, k);
+    const W = D ? dayWork(k) : null;
     return `<button class="wrow ${k === tk ? "today" : ""} ${w === 0 && p.d > 1 ? "sun" : ""}" data-k="${k}">
       <span class="wdn ${red ? "red" : w === 6 ? "blue" : ""}"><b>${WD[w]}</b><span>${p.m + 1}/${p.d}</span>${h ? `<small>${esc(h.name)}</small>` : ""}</span>
-      <span class="lanes">${D ? lane(u, esc(S.people[0].color), minus(dayPart(Z, k), u)) + lane(d, esc(S.people[1].color)) + lane(inter(u, d), "var(--work)") : ""}</span>
+      <span class="lanes">${D ? lane(W.u, esc(S.people[0].color), W.z) + lane(W.d, esc(S.people[1].color)) + lane(W.both, "var(--work)") : ""}</span>
     </button>`;
   }).join("")}</div>
   ${setupCard()}`;
@@ -685,7 +639,6 @@ function setView() {
     if (p.src && !opts.some(o => o[0] === p.src)) opts.push([p.src, srcLabel(p.src, cals)]);
     return opts.map(([v, n]) => `<option value="${esc(v)}" ${p.src === v ? "selected" : ""}>${esc(n)}</option>`).join("");
   };
-  const hrsOpt = (v) => Array.from({ length: 25 }, (_, h) => `<option value="${h}" ${h === v ? "selected" : ""}>${pad(h)}:00</option>`).join("");
   return `
   <div class="sec"><h2>구글 캘린더 <small>${tokOk() ? "연결됨" : S.clientId ? "로그인 필요" : "미설정"}</small></h2>
     <div class="card">
@@ -700,8 +653,6 @@ function setView() {
       <div style="display:flex;gap:8px;align-items:center"><input type="color" data-p="${i}" data-pf="color" value="${esc(p.color)}" aria-label="${esc(p.name)} 색">
         <input type="text" data-p="${i}" data-pf="name" value="${esc(p.name)}" aria-label="이름"></div>
       <select data-p="${i}" data-pf="src" aria-label="${esc(p.name)} 일정 위치">${srcOpts(p)}</select>
-      <div class="aft"><span class="muted">제목에</span><input type="text" data-p="${i}" data-pf="after" value="${esc(p.after || "")}" placeholder="예: 야간" aria-label="${esc(p.name)} 끝난 후 쉬는 일정 키워드">
-        <span class="muted">있는 일정 끝나고</span><input type="number" min="0" max="24" step="0.5" data-p="${i}" data-pf="afterH" value="${+p.afterH || 0}" aria-label="몇 시간"><span class="muted">시간 못 씀</span></div>
     </div>`).join("")}
     <p class="muted" style="margin:4px 0 10px">${calList ? "엄지·도연이 따로 캘린더라면 그 캘린더를, 한 캘린더에 섞여 있다면 '제목에 이름 포함'을 고르세요." : "로그인하면 내 캘린더 목록이 여기 나와요."}</p>
   </div></div>
@@ -709,19 +660,6 @@ function setView() {
     <div class="row col"><label class="l" for="sa">'주간'인 날 하나 (예: 2026-10-31)</label>
       <input type="date" id="sa" data-f="shiftAnchor" value="${esc(S.shiftAnchor)}"></div>
     <p class="muted" style="margin:0 0 10px">오늘(${parse(todayKey()).m + 1}/${parse(todayKey()).d})은 <b>${SHIFT_NAMES[shiftIdx(todayKey())]}</b>으로 계산돼요.</p>
-  </div></div>
-  <div class="sec"><h2>쉬는 시간 기준</h2><div class="card">
-    <div class="row two">
-      <label>최소 길이(시간)<input type="number" min="1" max="24" step="0.5" data-f="minH" value="${S.minH}"></label>
-      <span></span>
-      <label>제외 시작<select data-f="qs">${hrsOpt(S.qs)}</select></label>
-      <label>제외 끝<select data-f="qe">${hrsOpt(S.qe)}</select></label>
-    </div>
-    <div class="row col"><span class="l muted">하루 종일 일정</span><div class="btns">
-      <button class="tog ${S.allDay === "busy" ? "on" : ""}" data-allday="busy">바쁨으로 처리</button>
-      <button class="tog ${S.allDay === "ignore" ? "on" : ""}" data-allday="ignore">무시</button></div></div>
-    <div class="row col"><label class="l" for="rw">쉬는 날 키워드 <small>(종일 일정 제목에 있으면 쉬는 날로 봄, 쉼표로 구분)</small></label>
-      <input type="text" id="rw" data-f="restWords" value="${esc(S.restWords)}"></div>
   </div></div>
   <div class="sec"><h2>예시 데이터</h2><div class="card"><div class="row"><span class="grow muted">연결 전에 가짜 일정으로 화면을 확인해요</span>
     <button class="tog ${S.demo ? "on" : ""}" data-act="demoToggle">${S.demo ? "켜짐" : "꺼짐"}</button></div></div></div>
@@ -744,32 +682,24 @@ function guide() {
 }
 
 /* ---------- day sheet ---------- */
-function track(ranges, cls, color) {
-  const base = allowed();
-  const x = minus([[0, 1440]], base).map(([a, b]) => `<i class="x" style="left:${a / 14.4}%;width:${(b - a) / 14.4}%"></i>`).join("");
-  return `<div class="track">${x}${ranges.map(([a, b]) => `<i class="${cls}" style="left:${a / 14.4}%;width:${(b - a) / 14.4}%;${color ? `background:${esc(color)}` : ""}"></i>`).join("")}</div>`;
-}
 function renderSheet() {
-  const k = sel, p = parse(k), w = dow(k), h = holiday(k), c = dayCalc(k);
-  const ticks = [0, 6, 9, 12, 15, 18, 21, 24].map(t => `<span style="left:${t / 24 * 100}%">${t}</span>`).join("");
-  let body = `<p class="muted">일정을 불러오면 시간표가 보여요.</p>`;
-  if (c) {
-    body = `<div class="tl">${S.people.map((pp, i) => `<div class="tlr"><span class="n" style="color:${esc(pp.color)}">${esc(pp.name)}</span>${track(c.per[i].busy, "b", pp.color)}</div>`).join("")}
-      <div class="tlr"><span class="n" style="color:var(--free)">같이</span>${track(c.free, "f")}</div>
+  const k = sel, p = parse(k), w = dow(k), h = holiday(k), W = D ? dayWork(k) : null;
+  const ticks = [0, 6, 12, 18, 24].map(t => `<span style="left:${t / 24 * 100}%">${t}</span>`).join("");
+  let body = `<p class="muted">일정을 불러오면 근무 시간이 보여요.</p>`;
+  if (W) {
+    const rows = [[S.people[0].name, S.people[0].color, W.u, W.z], [S.people[1].name, S.people[1].color, W.d, []], ["같이 일함", "var(--work)", W.both, []]];
+    body = `<div class="tl">${rows.map(([n, c, r, z]) => `<div class="tlr"><span class="n" style="color:${esc(c)}">${esc(n)}</span>${lane(r, esc(c), z)}</div>`).join("")}
       <div class="ticks">${ticks}</div></div>
-    <h3>같이 쉬는 시간 <small class="muted">${S.minH}시간 이상</small></h3>
-    ${c.slots.length ? `<div class="btns">${c.slots.map(s => `<span class="slot" style="font-size:14px;padding:3px 10px">${slotLong(s)} · ${hrs(s[1] - s[0])}</span>`).join("")}</div>`
-      : `<p class="muted" style="margin:0">없어요${c.free.length ? ` (짧은 빈 시간: ${c.free.map(slotLong).join(", ")})` : ""}</p>`}
-    ${S.people.map((pp, i) => { const q = c.per[i]; return `<h3><i class="pdot" style="background:${esc(pp.color)}"></i>${esc(pp.name)} 일정</h3>
-      ${q.list.length ? `<div>${q.list.map(e => `<div class="ev"><span class="t">${e.all ? "종일" : `${e.cs ? "←" : ""}${hhmm(e.a)}–${hhmm(e.b)}${e.ce ? "→" : ""}`}</span><span class="nm">${esc(e.t)}</span>${e.rest ? `<span class="tag g">쉬는 날</span>` : e.buf ? `<span class="tag">${hrs(e.buf * 60)} 못 씀</span>` : e.free ? `<span class="tag">비어있음 처리</span>` : ""}</div>`).join("")}</div>`
-        : `<p class="muted" style="margin:0">일정 없음</p>`}`; }).join("")}`;
+    ${S.people.map((pp, i) => { const L = dayEvents(k, i).filter(e => !isWork(i, e.t)); return `<h3><i class="pdot" style="background:${esc(pp.color)}"></i>${esc(pp.name)} 기타 일정</h3>
+      ${L.length ? `<div>${L.map(e => `<div class="ev"><span class="t">${e.all ? "종일" : `${e.cs ? "←" : ""}${hhmm(e.a)}–${hhmm(e.b)}${e.ce ? "→" : ""}`}</span><span class="nm">${esc(e.t)}</span></div>`).join("")}</div>`
+        : `<p class="muted" style="margin:0">없음</p>`}`; }).join("")}`;
   }
   $("#sheet").innerHTML = `<div class="grab"></div>
   <div class="shead gut">
     <button class="ibtn" data-nav="-1" aria-label="전날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="info">
       <div class="sdate ${(h && h.red) || w === 0 ? "red" : w === 6 ? "blue" : ""}">${p.m + 1}월 ${pad(p.d)}일 ${WD[w]}요일 <span class="pill" style="font-size:13px;vertical-align:middle">${SHIFT_NAMES[shiftIdx(k)]}</span></div>
-      <div class="muted">${h ? esc(h.name) + " · " : ""}${c ? (c.full ? "둘 다 일정 없는 날" : c.work ? "둘 다 일하는 날" : c.slots.length ? `같이 ${hrs(c.total)}` : "같이 비는 긴 시간 없음") : ""}</div>
+      <div class="muted">${h ? esc(h.name) : ""}${h && W && W.both.length ? " · " : ""}${W && W.both.length ? `같이 일함 ${hrs(W.both.reduce((s, [a, b]) => s + b - a, 0))}` : ""}&nbsp;</div>
     </div>
     <button class="ibtn" data-nav="1" aria-label="다음날"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
     <button class="mini pill" id="closeSheet">닫기</button>
@@ -805,15 +735,12 @@ $("#main").addEventListener("click", async e => {
   else if (a === "connect") connect();
   else if (a === "signOut") signOut();
   else if (a === "loadCals") { calList = null; try { await getCalList(); } catch (er) { toast(er.message === "AUTH" ? "다시 로그인해 주세요" : er.message); } render(); }
-  else if (b.dataset.allday) { S.allDay = b.dataset.allday; save(); render(); }
 });
 $("#main").addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.f) {
     const f = t.dataset.f;
-    if (f === "minH") S.minH = Math.max(0.5, Math.min(24, parseFloat(t.value) || 4));
-    else if (f === "qs" || f === "qe") S[f] = +t.value;
-    else if (f === "clientId") S.clientId = t.value.trim() || DEFAULT_CLIENT_ID;
+    if (f === "clientId") S.clientId = t.value.trim() || DEFAULT_CLIENT_ID;
     else if (f === "shiftAnchor") { if (/^\d{4}-\d{2}-\d{2}$/.test(t.value)) S.shiftAnchor = t.value; }
     else S[f] = t.value.trim();
     if (f === "clientId") { tok = null; localStorage.removeItem(TOK); calList = null; }
@@ -822,8 +749,6 @@ $("#main").addEventListener("change", e => {
   if (t.dataset.p) {
     const p = S.people[+t.dataset.p], f = t.dataset.pf;
     if (f === "name") { const old = p.name; p.name = t.value.trim() || old; if (p.src === "kw:" + old) p.src = "kw:" + p.name; }
-    else if (f === "afterH") p.afterH = Math.max(0, Math.min(24, parseFloat(t.value) || 0));
-    else if (f === "after") p.after = t.value.trim();
     else p[f] = t.value;
     save(); D = f === "src" && !S.demo ? null : D; render(); if (f === "src") load(false);
   }
