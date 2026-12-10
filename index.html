@@ -73,12 +73,12 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .grid.g4 .cell:nth-child(4n){border-right:0}
 .wk.g4{grid-template-columns:repeat(4,1fr)}
 .grid.g4 .cell{min-height:0;gap:2px;overflow:hidden}
-.ym.wkt{font-size:22px}
 .wax{display:grid;grid-template-columns:44px 1fr;gap:6px;padding-left:4px;position:sticky;top:0;z-index:5;background:var(--bg);padding-block:6px 4px;margin-top:-4px;border-bottom:1px solid var(--line)}
 .wax .axis{position:relative;height:18px;font:700 16px/18px var(--f-num);margin:0 16px 0 8px}
 .wax .axis span{position:absolute;transform:translateX(-50%)}
-.wrows{flex:1;display:flex;flex-direction:column;background:var(--surface);border-radius:4px;min-height:0}
-.wrow{flex:1;display:grid;grid-template-columns:44px 1fr;gap:6px;align-items:stretch;border-bottom:1px solid var(--line);padding:4px 0 4px 4px;min-height:58px;text-align:left}
+.wrows{display:flex;flex-direction:column;background:var(--surface);border-radius:4px}
+.wrow{flex:none;height:62px;display:grid;grid-template-columns:44px 1fr;gap:6px;align-items:stretch;border-bottom:1px solid var(--line);padding:4px 0 4px 4px;min-height:58px;text-align:left}
+.wrow.sun{border-top:2px solid var(--muted)}
 .wrow.today{box-shadow:inset 0 0 0 2px var(--accent);border-radius:4px}
 .wdn{display:flex;flex-direction:column;justify-content:center;line-height:1.15;min-width:0}
 .wdn b{font-size:16px}.wdn span{font:600 12px var(--f-num);color:var(--muted)}
@@ -215,7 +215,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;background:var(--
   <div class="status gut" id="status"></div>
   <main id="main"></main>
   <nav class="tabs gut" id="tabs">
-    <button data-v="cal" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>한 주</button>
+    <button data-v="cal" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>달력</button>
     <button data-v="mon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 15.5h8M13.5 13l2.5 2.5-2.5 2.5"/></svg>근무표</button>
     <button data-v="shift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.5"/><path d="M4 20v-4.5h4.5"/></svg>교대</button>
     <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>설정</button>
@@ -531,9 +531,7 @@ const slotLong = ([a, b]) => `${hhmm(a)}–${hhmm(b)}`;
 
 /* ---------- render ---------- */
 function renderHeader() {
-  const we = parse(fromNum(dnum(wk) + 6)), ws = parse(wk);
-  $("#ym").textContent = view === "cal" ? `${ws.m + 1}.${ws.d} – ${we.m + 1}.${we.d}` : `${cur.y}.${pad(cur.m + 1)}`;
-  $("#ym").classList.toggle("wkt", view === "cal");
+  $("#ym").textContent = `${cur.y}.${pad(cur.m + 1)}`;
   const hide = view === "set";
   ["#prev", "#next", "#ym", "#todayBtn"].forEach(s => $(s).style.visibility = hide ? "hidden" : "");
   $("#refresh").classList.toggle("spin", loading);
@@ -553,7 +551,7 @@ function render() {
   dayCache.clear();
   renderHeader();
   const main = $("#main");
-  main.innerHTML = `<div class="view gut${view !== "set" ? " fit" : ""}">${view === "cal" ? weekView() : view === "mon" ? dutyView() : view === "shift" ? shiftView() : setView()}</div>`;
+  main.innerHTML = `<div class="view gut${view !== "set" && view !== "cal" ? " fit" : ""}">${view === "cal" ? weekView() : view === "mon" ? dutyView() : view === "shift" ? shiftView() : setView()}</div>`;
   if (sel) renderSheet();
 }
 function setupCard() {
@@ -635,7 +633,6 @@ function dayPart(abs, k) {                 // clip absolute intervals to day k �
   return union(abs.filter(([a, b]) => b > ds && a < de).map(([a, b]) => [Math.round((Math.max(a, ds) - ds) / 6e4), Math.round((Math.min(b, de) - ds) / 6e4)]));
 }
 const inter = (A, B) => { const o = []; for (const [a, b] of A) for (const [c, d] of B) { const x = Math.max(a, c), y = Math.min(b, d); if (y > x) o.push([x, y]); } return union(o); };
-let wk = (() => { const t = todayKey(); return fromNum(dnum(t) - dow(t)); })();     // Sunday of the shown week
 function lane(rs, color) {
   return `<span class="lane">${rs.map(([a, b]) => {
     const t = a === 0 && b === 1440 ? "종일" : `${a ? shortT(a) : ""}–${b < 1440 ? shortT(b) : ""}`;
@@ -643,14 +640,15 @@ function lane(rs, color) {
   }).join("")}</span>`;
 }
 function weekView() {
-  const days = Array.from({ length: 7 }, (_, i) => fromNum(dnum(wk) + i)), tk = todayKey();
+  const n0 = dnum(key(cur.y, cur.m, 1)), last = new Date(cur.y, cur.m + 1, 0).getDate();
+  const days = Array.from({ length: last }, (_, i) => fromNum(n0 + i)), tk = todayKey();
   const A = workAbs(0), B = workAbs(1);
   const ticks = [0, 6, 12, 18, 24].map(t => `<span style="left:${t / 24 * 100}%">${t}</span>`).join("");
   return `<div class="wax"><span></span><span class="axis">${ticks}</span></div>
   <div class="wrows">${days.map(k => {
     const p = parse(k), w = dow(k), h = holiday(k), red = (h && h.red) || w === 0;
     const u = dayPart(A, k), d = dayPart(B, k);
-    return `<button class="wrow ${k === tk ? "today" : ""}" data-k="${k}">
+    return `<button class="wrow ${k === tk ? "today" : ""} ${w === 0 && p.d > 1 ? "sun" : ""}" data-k="${k}">
       <span class="wdn ${red ? "red" : w === 6 ? "blue" : ""}"><b>${WD[w]}</b><span>${p.m + 1}/${p.d}</span>${h ? `<small>${esc(h.name)}</small>` : ""}</span>
       <span class="lanes">${D ? lane(u, esc(S.people[0].color)) + lane(d, esc(S.people[1].color)) + lane(inter(u, d), "var(--work)") : ""}</span>
     </button>`;
@@ -666,7 +664,7 @@ function shiftDays(y, m) {
   return Array.from({ length: end - start + 1 }, (_, i) => fromNum(start + i));
 }
 function viewRange() {
-  const all = [...monthDays(cur.y, cur.m), ...shiftDays(cur.y, cur.m), fromNum(dnum(wk) - 2), fromNum(dnum(wk) + 7)].sort();
+  const all = [...monthDays(cur.y, cur.m), ...shiftDays(cur.y, cur.m), fromNum(dnum(key(cur.y, cur.m, 1)) - 2)].sort();
   return [all[0], all[all.length - 1]];
 }
 function shiftView() {
@@ -830,28 +828,23 @@ $("#main").addEventListener("change", e => {
 });
 
 /* ---------- navigation ---------- */
-function setWeek(n) {                     // n: Sunday dnum
-  wk = fromNum(n);
-  const mid = parse(fromNum(n + 3));
-  if (mid.m !== cur.m || mid.y !== cur.y) { cur = { y: mid.y, m: mid.m }; D = null; render(); load(false); return; }
-  const [r0, r1] = viewRange();
-  if (D && (r0 < D.range[0] || r1 > D.range[1])) { render(); load(false); return; }
-  render();
-}
-function step(d) { if (view === "cal") setWeek(dnum(wk) + 7 * d); else shiftMonth(d); }
 function shiftMonth(d) { const t = new Date(cur.y, cur.m + d, 1); cur = { y: t.getFullYear(), m: t.getMonth() }; D = null; render(); load(false); }
-$("#prev").onclick = () => step(-1);
-$("#next").onclick = () => step(1);
-const goToday = () => { const t = new Date(), tk = todayKey(); if (view === "cal") return setWeek(dnum(tk) - dow(tk)); if (cur.y === t.getFullYear() && cur.m === t.getMonth()) return; cur = { y: t.getFullYear(), m: t.getMonth() }; D = null; render(); load(false); };
+$("#prev").onclick = () => shiftMonth(-1);
+$("#next").onclick = () => shiftMonth(1);
+function scrollToday() {                  // 달력 tab: bring today's row near the top
+  const r = view === "cal" && document.querySelector(".wrow.today"); if (!r) return;
+  const m = $("#main"); m.scrollTop = Math.max(0, m.scrollTop + r.getBoundingClientRect().top - m.getBoundingClientRect().top - $(".wax").offsetHeight - 2);
+}
+const goToday = () => { const t = new Date(); if (cur.y === t.getFullYear() && cur.m === t.getMonth()) return scrollToday(); cur = { y: t.getFullYear(), m: t.getMonth() }; D = null; render(); scrollToday(); load(false); };
 $("#ym").onclick = goToday; $("#todayBtn").onclick = goToday;
 $("#refresh").onclick = () => load(true);
-$("#tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; render(); $("#main").scrollTop = 0; });
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; render(); $("#main").scrollTop = 0; scrollToday(); });
 let tx = null, ty = null;
 $("#main").addEventListener("touchstart", e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
 $("#main").addEventListener("touchend", e => {
   if (tx == null || view === "set") return;
   const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftMonth(dx < 0 ? 1 : -1);
 }, { passive: true });
 // refetch when the app comes back to the foreground (so it always shows the current schedule)
 document.addEventListener("visibilitychange", () => { if (!document.hidden && D && Date.now() - D.at > 5 * 60e3) load(false); });
@@ -925,6 +918,7 @@ function demoData(tMin, tMax) {
 }
 
 render();
+scrollToday();
 load(false);
 if ("serviceWorker" in navigator && location.protocol === "https:") { navigator.serviceWorker.register("sw.js").catch(() => {}); }
 </script>
