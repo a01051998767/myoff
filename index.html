@@ -583,9 +583,11 @@ const WORK_RULES = [                       // fixed work hours by event title (m
   [/주간/, () => [[450, 1200]]],                                  // 엄지 주간 07:30–20:00
   [/야간/, () => [[990, 1440 + 630]], () => [[1440 + 630, 1440 + 810]]],   // 엄지 야간 16:30–다음날 10:30, 잠 10:30–13:30
 ];
-const DUTY_RULE = [/당직/, w => w === 6 ? [[720, 2880 + 570]] : w === 0 ? [[-720, 1440 + 570]] : [[1050, 1440 + 570]],
-  w => w === 6 ? [[2880 + 570, 2880 + 750]] : [[1440 + 570, 1440 + 750]]];   // 잠? 3h after it ends (only known that morning)
-//                 도연 당직: 평일 17:30–다음날 09:30, 토·일은 토 12:00–월 09:30
+const redDay = k => { const h = holiday(k); return !!(h && h.red); };   // 공휴일·대체·임시공휴일
+const DUTY_RULE = [/당직/,
+  (w, k) => w === 6 ? [[720, 2880 + 570]] : w === 0 ? [[-720, 1440 + 570]] : redDay(k) ? [[540, 1440 + 480]] : [[1050, 1440 + 570]],
+  (w, k) => w === 6 ? [[2880 + 570, 2880 + 750]] : w !== 0 && redDay(k) ? [[1440 + 480, 1440 + 660]] : [[1440 + 570, 1440 + 750]]];   // 잠? 3h after it ends (only known that morning)
+//                 도연 당직: 평일 17:30–다음날 09:30, 평일 공휴일 09:00–다음날 08:00, 토·일은 토 12:00–월 09:30
 function workAbs(pi, sleep) {              // absolute [ms, ms] work (or, with sleep, 잠) intervals for person pi
   if (!D || !D.people[pi]) return [];
   const rules = pi === 0 ? WORK_RULES : [DUTY_RULE], out = [];
@@ -593,7 +595,7 @@ function workAbs(pi, sleep) {              // absolute [ms, ms] work (or, with s
     const r = rules.find(([re]) => re.test(ev.t)); if (!r) continue;
     const f = sleep ? r[2] : r[1]; if (!f) continue;
     const k = keyOf(ev.s), m0 = midnight(k);
-    f(dow(k)).forEach(([a, b]) => out.push([m0 + a * 6e4, m0 + b * 6e4]));
+    f(dow(k), k).forEach(([a, b]) => out.push([m0 + a * 6e4, m0 + b * 6e4]));
   }
   return out;
 }
@@ -848,6 +850,7 @@ function demoData(tMin, tMax) {
     if (sh === 3 && r < 3) P[0].push({ t: "휴무", s: midnight(k), e: midnight(fromNum(n + 1)), all: true });
     if (w >= 1 && w <= 5 && !holiday(k)) P[1].push({ t: "회사", s: at(k, 9), e: at(k, 18), all: false });   // 도연: 평일 9-18
     if (w === 6 && r % 3 === 0) P[1].push({ t: "당직", s: at(k, 12), e: at(fromNum(n + 2), 9, 30), all: false });
+    if (k.endsWith("-12-25")) P[1].push({ t: "당직", s: at(k, 9), e: at(fromNum(n + 1), 8), all: false });
     if (r === 2 && w >= 1 && w <= 4) P[1].push({ t: "당직", s: at(k, 18), e: at(fromNum(n + 1), 8), all: false });
     if (r === 2 && w === 1) P[1].push({ t: "잠", s: at(fromNum(n + 1), 9, 30), e: at(fromNum(n + 1), 12, 30), all: false });
     if (r === 5) P[1].push({ t: "약속", s: at(k, 19), e: at(k, 22), all: false });
