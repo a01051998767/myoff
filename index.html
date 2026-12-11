@@ -585,9 +585,12 @@ const WORK_RULES = [                       // fixed work hours by event title (m
 ];
 const redDay = k => { const h = holiday(k); return !!(h && h.red); };   // 공휴일·대체·임시공휴일
 const DUTY_RULE = [/당직/,
-  (w, k) => w === 0 ? [[-720, 1440 + 570]] : redDay(k) ? [[540, 1440 + 480]] : w === 6 ? [[720, 2880 + 570]] : [[1050, 1440 + 570]],
-  (w, k) => w === 0 ? [[1440 + 570, 1440 + 750]] : redDay(k) ? [[1440 + 480, 1440 + 660]] : w === 6 ? [[2880 + 570, 2880 + 750]] : [[1440 + 570, 1440 + 750]]];   // 잠? 3h after it ends (only known that morning)
-//                 도연 당직: 평일 17:30–다음날 09:30, 공휴일(토요일 포함) 09:00–다음날 08:00, 토·일은 토 12:00–월 09:30
+  (w, k) => w === 6 ? [[redDay(k) ? 540 : 720, 2880 + 570]]
+    : w === 0 ? [[redDay(fromNum(dnum(k) - 1)) ? -900 : -720, 1440 + 570]]
+    : redDay(k) ? [[540, 1440 + 480]] : [[1050, 1440 + 570]],
+  (w, k) => w === 6 ? [[2880 + 570, 2880 + 750]] : w !== 0 && redDay(k) ? [[1440 + 480, 1440 + 660]] : [[1440 + 570, 1440 + 750]]];   // 잠? 3h after it ends (only known that morning)
+//                 도연 당직: 평일 17:30–다음날 09:30, 평일 공휴일 09:00–다음날 08:00,
+//                 토·일은 토 12:00–월 09:30 (토요일이 공휴일이면 토 09:00–월 09:30, 일 08–09시도 근무로 침)
 function workAbs(pi, sleep) {              // absolute [ms, ms] work (or, with sleep, 잠) intervals for person pi
   if (!D || !D.people[pi]) return [];
   const rules = pi === 0 ? WORK_RULES : [DUTY_RULE], out = [];
