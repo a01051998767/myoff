@@ -79,6 +79,7 @@ main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
 .wrows{display:flex;flex-direction:column;background:var(--surface);border-radius:4px}
 .wrow{flex:none;height:62px;display:grid;grid-template-columns:44px 1fr;gap:6px;align-items:stretch;border-bottom:1px solid var(--line);padding:4px 0 4px 4px;min-height:58px;text-align:left}
 .wrow.sun{border-top:2px solid var(--muted)}
+.wrow.other .wdn{opacity:.45}
 .wrow.today{box-shadow:inset 0 0 0 2px var(--accent);border-radius:4px}
 .wdn{display:flex;flex-direction:column;justify-content:center;line-height:1.15;min-width:0}
 .wdn b{font-size:16px}.wdn span{font:600 12px var(--f-num);color:var(--muted)}
@@ -608,14 +609,13 @@ function lane(rs, color, zz = [], qq = []) {
   }).join("")}</span>`;
 }
 function weekView() {
-  const n0 = dnum(key(cur.y, cur.m, 1)), last = new Date(cur.y, cur.m + 1, 0).getDate();
-  const days = Array.from({ length: last }, (_, i) => fromNum(n0 + i)), tk = todayKey();
+  const days = monthDays(cur.y, cur.m), tk = todayKey();      // full weeks 일~토, with the edge days of the months around
   const ticks = [0, 6, 12, 18, 24].map(t => `<span style="left:${t / 24 * 100}%">${t}</span>`).join("");
   return `<div class="wax"><span></span><span class="axis">${ticks}</span></div>
   <div class="wrows">${days.map(k => {
     const p = parse(k), w = dow(k), h = holiday(k), red = (h && h.red) || w === 0;
     const W = D ? dayWork(k) : null;
-    return `<button class="wrow ${k === tk ? "today" : ""} ${w === 0 && p.d > 1 ? "sun" : ""}" data-k="${k}">
+    return `<button class="wrow ${k === tk ? "today" : ""} ${w === 0 && k !== days[0] ? "sun" : ""} ${p.m !== cur.m ? "other" : ""}" data-k="${k}">
       <span class="wdn ${red ? "red" : w === 6 ? "blue" : ""}"><b>${WD[w]}</b><span>${p.m + 1}/${p.d}</span>${h ? `<small>${esc(h.name)}</small>` : ""}</span>
       <span class="lanes">${D ? lane(W.u, esc(S.people[0].color), W.z) + lane(W.d, esc(S.people[1].color), W.y, W.q) + lane(W.both, "var(--work)") : ""}</span>
     </button>`;
@@ -631,7 +631,7 @@ function shiftDays(y, m) {
   return Array.from({ length: end - start + 1 }, (_, i) => fromNum(start + i));
 }
 function viewRange() {
-  const all = [...monthDays(cur.y, cur.m), ...shiftDays(cur.y, cur.m), fromNum(dnum(key(cur.y, cur.m, 1)) - 2)].sort();
+  const all = [...monthDays(cur.y, cur.m), ...shiftDays(cur.y, cur.m), fromNum(dnum(monthDays(cur.y, cur.m)[0]) - 2)].sort();
   return [all[0], all[all.length - 1]];
 }
 function shiftView() {
